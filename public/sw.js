@@ -1,5 +1,5 @@
 /* GEB Hub service worker — full offline-ready app + live data cache sync + Web Push */
-const VERSION = 'genesis-v9-12';
+const VERSION = 'genesis-v9-13';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/data.json',
   '/style.css', '/planner.css', '/shell.css', '/brand.css',

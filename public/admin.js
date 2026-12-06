@@ -20,6 +20,15 @@
   };
   const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
   const toast = m => (window.__gebToast ? window.__gebToast(m) : null);
+  function formatFbErr(err, fallbackBn) {
+    const raw = String((err && (err.code || err.message)) || err || '');
+    const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
+    if (/unauthorized-domain/i.test(raw)) return `এই ডোমেইন (${host}) Firebase Authorized domains-এ যুক্ত নেই`;
+    if (/popup-blocked/i.test(raw)) return 'ব্রাউজার পপআপ ব্লক করেছে — পপআপ অনুমতি দিন';
+    if (/popup-closed-by-user/i.test(raw)) return 'Google সাইন-ইন পপআপ বন্ধ করা হয়েছে';
+    if (/permission|insufficient/i.test(raw)) return 'Firestore অ্যাডমিন পারমিশন মেলেনি (ovimanisanto93@gmail.com দিয়ে লগইন ও Rules চেক করুন)';
+    return fallbackBn;
+  }
 
   let currentD = null;
   let token = '';
@@ -1682,7 +1691,7 @@
           await refreshAllowedEmails();
           toast(allowedEmailsErr === 'permission_denied' ? 'এই Google অ্যাকাউন্টে অ্যাডমিন পারমিশন নেই' : 'Google Admin সংযুক্ত হয়েছে');
         } catch (err) {
-          toast(err?.message || 'Google সংযোগ সম্পন্ন হয়নি');
+          toast(formatFbErr(err, 'Google সংযোগ সম্পন্ন হয়নি'));
         } finally {
           busy = false; render();
         }
@@ -1700,7 +1709,7 @@
           await refreshAllowedEmails();
           toast(`${targetEmail} অনুমোদিত হয়েছে ও প্রোফাইল চালু হয়েছে`);
         } catch (err) {
-          toast(err?.message || 'অনুমোদন সম্পন্ন হয়নি');
+          toast(formatFbErr(err, 'অনুমোদন সম্পন্ন হয়নি'));
         } finally {
           busy = false; render();
         }
@@ -1719,7 +1728,7 @@
             await refreshAllowedEmails();
             toast('অনুরোধটি বাতিল করা হয়েছে');
           } catch (err) {
-            toast(err?.message || 'বাতিল করা যায়নি');
+            toast(formatFbErr(err, 'বাতিল করা যায়নি'));
           } finally {
             busy = false; render();
           }
@@ -1738,7 +1747,7 @@
               await refreshAllowedEmails();
               toast('ইমেইলটি তালিকা থেকে সরানো হয়েছে');
             }
-          } catch (err) { toast(err?.message || 'মুছতে সমস্যা হয়েছে'); }
+          } catch (err) { toast(formatFbErr(err, 'মুছতে সমস্যা হয়েছে')); }
           finally { busy = false; render(); }
         });
         return;

@@ -15,6 +15,32 @@
   const bnNum = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
   const getLang = () => (window.GEBShell && typeof window.GEBShell.getLang === 'function' ? window.GEBShell.getLang() : 'en');
   const toast = m => (window.__gebToast ? window.__gebToast(m) : null);
+  function formatFbErr(err, fallbackBn, fallbackEn) {
+    const isBn = getLang() === 'bn';
+    const raw = String((err && (err.code || err.message)) || err || '');
+    const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
+    if (/unauthorized-domain/i.test(raw)) {
+      return isBn
+        ? `এই ডোমেইন (${host}) Firebase Authentication → Authorized domains-এ যুক্ত নেই`
+        : `Domain (${host}) is not listed in Firebase Authentication → Authorized domains`;
+    }
+    if (/popup-blocked/i.test(raw)) {
+      return isBn ? 'ব্রাউজার পপআপ ব্লক করেছে — পপআপ অনুমতি দিয়ে আবার চেষ্টা করুন' : 'Sign-in popup was blocked by the browser';
+    }
+    if (/popup-closed-by-user|cancelled-popup-request/i.test(raw)) {
+      return isBn ? 'Google সাইন-ইন পপআপ বন্ধ করা হয়েছে' : 'Google sign-in popup was closed';
+    }
+    if (/quota/i.test(raw)) {
+      return isBn ? 'Firestore দৈনিক কোটা পূর্ণ হয়েছে — আগামীকাল রিসেট হবে' : 'Firestore daily quota exceeded';
+    }
+    if (/permission|insufficient/i.test(raw)) {
+      return isBn ? 'Firebase রুলস/অনুমতি মেলেনি (Missing or insufficient permissions)' : 'Missing or insufficient Firebase permissions';
+    }
+    if (/network|offline|unavailable/i.test(raw)) {
+      return isBn ? 'নেটওয়ার্ক বা Firebase সংযোগ পাওয়া যাচ্ছে না' : 'Network or Firebase connection unavailable';
+    }
+    return isBn ? fallbackBn : fallbackEn;
+  }
 
   const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>';
   const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>';
@@ -1113,7 +1139,7 @@
       }
     } catch (err) {
       console.error(err);
-      if (!silent) toast(l === 'bn' ? 'প্রোফাইল সেভ করতে সমস্যা হয়েছে' : 'Failed to save profile');
+      if (!silent) toast(formatFbErr(err, 'প্রোফাইল সেভ করতে সমস্যা হয়েছে', 'Failed to save profile'));
     } finally {
       saving = false;
       render();
@@ -3732,7 +3758,7 @@
         await hydrateFromCloud();
       }
     } catch (err) {
-      toast((err && err.message) || (isBn ? 'অনুরোধ পাঠানো যায়নি' : 'Could not send request'));
+      toast(formatFbErr(err, 'অনুরোধ পাঠানো যায়নি', 'Could not send request'));
     } finally {
       reqSubmitting = false;
       render();
@@ -3764,7 +3790,7 @@
           toast(getLang() === 'bn' ? 'সফলভাবে Google সাইন-ইন হয়েছে' : 'Signed in with Google');
           await hydrateFromCloud();
         } catch (err) {
-          toast((err && err.message) || 'Sign-in cancelled');
+          toast(formatFbErr(err, 'Google সাইন-ইন সম্পন্ন হয়নি', 'Sign-in could not complete'));
         } finally {
           authBusy = false; render();
         }

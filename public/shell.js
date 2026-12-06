@@ -1286,7 +1286,13 @@
           refreshAvatar();
           toast('Google সাইন-ইন ও ক্লাউড সিঙ্ক চালু হয়েছে');
         } catch (err) {
-          toast((err && err.message) || 'Google সাইন-ইন বাতিল হয়েছে');
+          const raw = String((err && (err.code || err.message)) || err || '');
+          const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
+          toast(/unauthorized-domain/i.test(raw)
+            ? `এই ডোমেইন (${host}) Firebase Authorized domains-এ যুক্ত নেই`
+            : /popup-blocked/i.test(raw)
+              ? 'ব্রাউজার পপআপ ব্লক করেছে — পপআপ অনুমতি দিন'
+              : 'Google সাইন-ইন বাতিল হয়েছে');
         } finally {
           authBusy = false;
           renderStudentSyncCard();

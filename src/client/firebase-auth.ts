@@ -1043,13 +1043,25 @@ async function submitAccessRequest(input: { fullName?: string; regNumber?: strin
   }
 }
 
+function isMissingIndexError(error: unknown): boolean {
+  const code = String((error as any)?.code || '').toLowerCase();
+  const msg = String((error as any)?.message || error || '').toLowerCase();
+  return code === 'failed-precondition' || msg.includes('requires an index') || msg.includes('failed-precondition');
+}
+
+function getTimestampMillis(val: any): number {
+  if (!val) return 0;
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (typeof val.seconds === 'number') return val.seconds * 1000;
+  const parsed = Date.parse(String(val));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 async function listAccessRequests(): Promise<AccessRequestRecord[]> {
   if (!currentUser || !currentUser.emailVerified) return [];
   const path = 'access_requests';
-  try {
-    const q = query(collection(db, 'access_requests'), orderBy('updatedAt', 'desc'), limit(150));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+  const mapSnap = (snap: any): AccessRequestRecord[] =>
+    snap.docs.map((d: any) => {
       const data = d.data() as Record<string, any>;
       return {
         uid: String(data.uid || d.id),
@@ -1066,7 +1078,21 @@ async function listAccessRequests(): Promise<AccessRequestRecord[]> {
         updatedAt: data.updatedAt || null,
       };
     });
+  try {
+    const q = query(collection(db, 'access_requests'), orderBy('updatedAt', 'desc'), limit(150));
+    const snap = await getDocs(q);
+    return mapSnap(snap);
   } catch (error) {
+    if (isMissingIndexError(error)) {
+      try {
+        const fallbackSnap = await getDocs(query(collection(db, 'access_requests'), limit(150)));
+        return mapSnap(fallbackSnap).sort(
+          (a, b) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt)
+        );
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -1182,19 +1208,32 @@ async function checkBatchAccess(): Promise<{
 async function listAllowedEmails(): Promise<Array<{ id: string; email: string; note: string; addedByUid: string }>> {
   if (!currentUser || !currentUser.emailVerified) return [];
   const path = 'allowed_emails';
-  try {
-    const q = query(collection(db, 'allowed_emails'), orderBy('createdAt', 'desc'), limit(200));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+  const mapSnap = (snap: any) =>
+    snap.docs.map((d: any) => {
       const data = d.data() as Record<string, any>;
       return {
         id: d.id,
         email: String(data.email || d.id),
         note: String(data.note || ''),
         addedByUid: String(data.addedByUid || ''),
+        _ts: getTimestampMillis(data.createdAt),
       };
     });
+  try {
+    const q = query(collection(db, 'allowed_emails'), orderBy('createdAt', 'desc'), limit(200));
+    const snap = await getDocs(q);
+    return mapSnap(snap).map(({ _ts, ...rest }: any) => rest);
   } catch (error) {
+    if (isMissingIndexError(error)) {
+      try {
+        const fallbackSnap = await getDocs(query(collection(db, 'allowed_emails'), limit(200)));
+        return mapSnap(fallbackSnap)
+          .sort((a: any, b: any) => b._ts - a._ts)
+          .map(({ _ts, ...rest }: any) => rest);
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -1244,6 +1283,16 @@ async function listBatchProfiles(): Promise<Record<string, any>[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (error) {
+    if (isMissingIndexError(error)) {
+      try {
+        const fallbackSnap = await getDocs(query(collection(db, 'profiles_public'), limit(120)));
+        return fallbackSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a: any, b: any) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt));
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
