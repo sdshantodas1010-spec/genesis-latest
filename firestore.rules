@@ -1,0 +1,354 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 200
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'ovimanisanto93@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBatchMember() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        request.auth.token.email.lower().matches('^[^@]+@(student\\.)?sust\\.edu$') ||
+        exists(/databases/$(database)/documents/allowed_emails/$(request.auth.token.email.lower()))
+      );
+    }
+
+    // Validation Blueprints
+    function isValidPlannerMap(p) {
+      return p is map
+        && p.keys().hasOnly(['exams', 'tasks', 'att', 'focus'])
+        && (!('exams' in p) || (p.exams is list && p.exams.size() <= 100 && (p.exams.size() == 0 || p.exams[0] is map)))
+        && (!('tasks' in p) || (p.tasks is list && p.tasks.size() <= 200 && (p.tasks.size() == 0 || p.tasks[0] is map)))
+        && (!('att' in p) || (p.att is map && p.att.keys().size() <= 60))
+        && (!('focus' in p) || (p.focus is map && p.focus.keys().size() <= 4));
+    }
+
+    function isValidGpaMap(g) {
+      return g is map
+        && g.keys().hasOnly(['grades', 'saved', 'target'])
+        && (!('grades' in g) || (g.grades is map && g.grades.keys().size() <= 160))
+        && (!('saved' in g) || (g.saved is list && g.saved.size() <= 16 && (g.saved.size() == 0 || g.saved[0] is map)))
+        && (!('target' in g) || (g.target is map && g.target.keys().size() <= 4));
+    }
+
+    function isValidStudentWorkspace(data) {
+      return data.keys().hasAll(['uid', 'email', 'planner', 'gpa', 'scheduleNotes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'planner', 'gpa', 'scheduleNotes', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && isValidPlannerMap(data.planner)
+        && isValidGpaMap(data.gpa)
+        && data.scheduleNotes is map && data.scheduleNotes.keys().size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAllowedEmail(data) {
+      return data.keys().hasAll(['email', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'note', 'addedByUid', 'createdAt'])
+        && isValidEmailDocId(data.email)
+        && isValidId(data.addedByUid)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'fullName', 'regNumber', 'note', 'photoURL', 'status', 'adminNote', 'reviewedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidEmailDocId(data.email)
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && (!('regNumber' in data) || (data.regNumber is string && data.regNumber.size() <= 40))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600))
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 200))
+        && (!('reviewedByUid' in data) || isValidId(data.reviewedByUid))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHubPublic(data) {
+      return data.keys().hasAll(['notices', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['notices', 'routine', 'busNotice', 'updatedByUid', 'updatedAt'])
+        && data.notices is list && data.notices.size() <= 60
+        && (data.notices.size() == 0 || data.notices[0] is map)
+        && (!('routine' in data) || (data.routine is map && data.routine.keys().size() <= 12))
+        && (!('busNotice' in data) || (data.busNotice is map && data.busNotice.keys().size() <= 12))
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisibilityMap(v) {
+      return v is map
+        && v.keys().hasOnly(['identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature'])
+        && v.keys().size() <= 8;
+    }
+
+    function isValidSignatureMap(s) {
+      return s is map
+        && s.keys().hasOnly(['svgPath', 'width', 'height', 'strokeCount', 'updatedAt'])
+        && (!('svgPath' in s) || (s.svgPath is string && s.svgPath.size() <= 24000))
+        && (!('strokeCount' in s) || (s.strokeCount is int && s.strokeCount >= 0 && s.strokeCount <= 600));
+    }
+
+    function isValidFieldVisibilityMap(fv) {
+      return fv is map && fv.keys().size() <= 140;
+    }
+
+    function isBoundedSector(m) {
+      return m is map && m.keys().size() <= 45;
+    }
+
+    function isValidProfilePrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'visibility', 'identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'visibility', 'fieldVisibility', 'hideFromDirectory', 'identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600))
+        && isValidVisibilityMap(data.visibility)
+        && (!('fieldVisibility' in data) || isValidFieldVisibilityMap(data.fieldVisibility))
+        && (!('hideFromDirectory' in data) || data.hideFromDirectory is bool)
+        && isBoundedSector(data.identity)
+        && isBoundedSector(data.contact)
+        && isBoundedSector(data.residence)
+        && isBoundedSector(data.education)
+        && isBoundedSector(data.academics)
+        && isBoundedSector(data.biotech)
+        && isBoundedSector(data.sports)
+        && isValidSignatureMap(data.signature)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfilePublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'publicSectors', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'nickname', 'photoURL', 'bloodGroup', 'batchRole', 'tuitionStatus', 'emergencyVolunteer', 'publicSectors', 'identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('nickname' in data) || (data.nickname is string && data.nickname.size() <= 80))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600))
+        && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (!('batchRole' in data) || (data.batchRole is string && data.batchRole.size() <= 80))
+        && (!('tuitionStatus' in data) || (data.tuitionStatus is string && data.tuitionStatus.size() <= 60))
+        && (!('emergencyVolunteer' in data) || (data.emergencyVolunteer is string && data.emergencyVolunteer.size() <= 60))
+        && data.publicSectors is list && data.publicSectors.size() <= 8
+        && (!('identity' in data) || isBoundedSector(data.identity))
+        && (!('contact' in data) || isBoundedSector(data.contact))
+        && (!('residence' in data) || isBoundedSector(data.residence))
+        && (!('education' in data) || isBoundedSector(data.education))
+        && (!('academics' in data) || isBoundedSector(data.academics))
+        && (!('biotech' in data) || isBoundedSector(data.biotech))
+        && (!('sports' in data) || isBoundedSector(data.sports))
+        && (!('signature' in data) || isValidSignatureMap(data.signature))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Student Personal Workspace (/students/{userId})
+    match /students/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidStudentWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidStudentWorkspace(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'planner', 'gpa', 'scheduleNotes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 1b. Student Private Full Profile (/profiles_private/{userId}) - Batch-Member Gated Creation/Update
+    match /profiles_private/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isBatchMember()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfilePrivate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBatchMember()
+        && isValidId(userId)
+        && isValidProfilePrivate(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'visibility', 'fieldVisibility', 'hideFromDirectory', 'identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 1c. Student Public Projection (/profiles_public/{userId}) - Batch-Only Verified Access
+    match /profiles_public/{userId} {
+      allow get: if isBatchMember() && isValidId(userId);
+      allow list: if isBatchMember();
+      allow create: if isBatchMember()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfilePublic(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBatchMember()
+        && isValidId(userId)
+        && isValidProfilePublic(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'nickname', 'photoURL', 'bloodGroup', 'batchRole', 'tuitionStatus', 'emergencyVolunteer', 'publicSectors', 'identity', 'contact', 'residence', 'education', 'academics', 'biotech', 'sports', 'signature', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 2. Trusted Admins (/admins/{userId})
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 2b. Batch Allowlist for Non-SUST Emails (/allowed_emails/{emailId})
+    match /allowed_emails/{emailId} {
+      allow get: if isVerifiedUser() && isValidEmailDocId(emailId) && (request.auth.token.email.lower() == emailId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidEmailDocId(emailId)
+        && isValidAllowedEmail(incoming())
+        && incoming().email == emailId
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidEmailDocId(emailId);
+    }
+
+    // 2c. Non-SUST Account Approval Requests (/access_requests/{userId})
+    match /access_requests/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().status == 'pending'
+        && !('reviewedByUid' in incoming())
+        && !('adminNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().status in ['approved', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedByUid', 'updatedAt']))
+          || (isOwner(userId)
+            && existing().status != 'approved'
+            && incoming().status == 'pending'
+            && (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == existing().reviewedByUid)
+            && (!('adminNote' in incoming()) || incoming().adminNote == existing().adminNote)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'regNumber', 'note', 'displayName', 'photoURL', 'status', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 3. Admin-published Public Department Snapshot (/hub_public/{docId})
+    match /hub_public/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(docId)
+        && isValidHubPublic(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && isValidHubPublic(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notices', 'routine', 'busNotice', 'updatedByUid', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 4. Connection check probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

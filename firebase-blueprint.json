@@ -1,0 +1,326 @@
+{
+  "entities": {
+    "StudentWorkspace": {
+      "title": "StudentWorkspace",
+      "description": "Private synced workspace for an authenticated GEB student (planner tasks, exams, attendance, focus counter, GPA, and schedule notes).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google email address of the student.",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the student workspace.",
+          "maxLength": 120
+        },
+        "planner": {
+          "type": "object",
+          "description": "Student planner object containing exams, tasks, att, and focus."
+        },
+        "gpa": {
+          "type": "object",
+          "description": "GPA calculator state containing grades, saved semesters, and target CGPA."
+        },
+        "scheduleNotes": {
+          "type": "object",
+          "description": "Personal room/instructor notes keyed by course code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "email", "planner", "gpa", "scheduleNotes", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin allowlist document mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "HubPublicSnapshot": {
+      "title": "HubPublicSnapshot",
+      "description": "Admin-published non-PII public department notices, routine, and bus banner state.",
+      "type": "object",
+      "properties": {
+        "notices": {
+          "type": "array",
+          "description": "Public departmental notice items (bounded to 60 items)."
+        },
+        "routine": {
+          "type": "object",
+          "description": "Published weekly class routine configuration."
+        },
+        "busNotice": {
+          "type": "object",
+          "description": "Active SUST bus banner configuration."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notices", "updatedByUid", "updatedAt"]
+    },
+    "StudentProfilePrivate": {
+      "title": "StudentProfilePrivate",
+      "description": "Complete owner-isolated GEB student profile with per-sector visibility controls and vector signature.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "visibility": {
+          "type": "object",
+          "description": "Map of sector key to 'public' or 'private'."
+        },
+        "fieldVisibility": {
+          "type": "object",
+          "description": "Per-field visibility map ('sector.fieldKey' -> 'public' | 'private')."
+        },
+        "identity": { "type": "object" },
+        "contact": { "type": "object" },
+        "residence": { "type": "object" },
+        "education": { "type": "object" },
+        "academics": { "type": "object" },
+        "biotech": { "type": "object" },
+        "sports": { "type": "object" },
+        "signature": {
+          "type": "object",
+          "description": "Compact normalized SVG paths from canvas touch signature."
+        },
+        "hideFromDirectory": {
+          "type": "boolean",
+          "description": "Master opt-out flag removing the student completely from /profiles_public."
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "visibility", "identity", "contact", "residence", "education", "academics", "biotech", "sports", "signature", "createdAt", "updatedAt"]
+    },
+    "StudentProfilePublic": {
+      "title": "StudentProfilePublic",
+      "description": "Sanitized public projection visible strictly to verified @student.sust.edu, allowlisted batchmates, and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 600 },
+        "bloodGroup": { "type": "string", "maxLength": 16 },
+        "batchRole": { "type": "string", "maxLength": 80 },
+        "tuitionStatus": { "type": "string", "maxLength": 60 },
+        "emergencyVolunteer": { "type": "string", "maxLength": 60 },
+        "publicSectors": { "type": "array" },
+        "identity": { "type": "object" },
+        "contact": { "type": "object" },
+        "residence": { "type": "object" },
+        "education": { "type": "object" },
+        "academics": { "type": "object" },
+        "biotech": { "type": "object" },
+        "sports": { "type": "object" },
+        "signature": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "publicSectors", "createdAt", "updatedAt"]
+    },
+    "AllowedEmailEntry": {
+      "title": "AllowedEmailEntry",
+      "description": "Admin-managed allowlist record granting batch access to a non-SUST verified Google email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "addedByUid", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Verification request submitted by a non-SUST (@gmail.com) user awaiting admin approval before profile account creation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "regNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "fullName", "status", "createdAt", "updatedAt"]
+    },
+    "ConnectionProbe": {
+      "title": "ConnectionProbe",
+      "description": "Read-only connectivity probe document for SDK startup verification.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/students/{userId}": {
+      "schema": { "$ref": "#/entities/StudentWorkspace" },
+      "description": "Owner-isolated student planner, attendance, GPA, and schedule notes."
+    },
+    "/profiles_private/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfilePrivate" },
+      "description": "Owner-isolated full student profile for verified @sust.edu/@student.sust.edu or admin-approved batchmates."
+    },
+    "/profiles_public/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfilePublic" },
+      "description": "Sanitized public profile sectors visible exclusively to verified @sust.edu/@student.sust.edu, allowlisted batchmates, and admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role allowlist records."
+    },
+    "/allowed_emails/{email}": {
+      "schema": { "$ref": "#/entities/AllowedEmailEntry" },
+      "description": "Admin-managed allowlist for batchmates using non-@sust.edu/@student.sust.edu Google accounts."
+    },
+    "/access_requests/{userId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending, approved, and rejected verification requests from non-SUST Google accounts awaiting Admin approval."
+    },
+    "/hub_public/{docId}": {
+      "schema": { "$ref": "#/entities/HubPublicSnapshot" },
+      "description": "Admin-managed public department notices, bus banner, and routine."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionProbe" },
+      "description": "Read-only connection verification document."
+    }
+  }
+}
